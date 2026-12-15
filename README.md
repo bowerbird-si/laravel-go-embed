@@ -1,7 +1,7 @@
 # laravel-go-embed
 
 <!-- kit:badges -->
-[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-go-embed/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-go-embed/actions/workflows/ci.yml) [![status: pre-release](https://img.shields.io/badge/status-pre--release-orange?style=flat)](#status-and-licence) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](https://github.com/bowerbird-si/laravel-go-embed/blob/main/docs/index.md) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20139%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![Go 1.27](https://img.shields.io/badge/Go-1.27-blue?style=flat&logo=go)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-go-embed/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-go-embed/actions/workflows/ci.yml) [![status: pre-release](https://img.shields.io/badge/status-pre--release-orange?style=flat)](#status-and-licence) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](https://oss.bowerbird.si/go-embed/) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20139%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![Go 1.27](https://img.shields.io/badge/Go-1.27-blue?style=flat&logo=go)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
 <!-- /kit:badges -->
 
 Go port of [`embed/embed`](https://github.com/php-embed/Embed): link-preview and metadata extraction from OpenGraph, Twitter Cards, oEmbed, JSON-LD, HTML meta tags, and provider adapters.
@@ -92,7 +92,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-go-embed/blob/main/docs/
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-35 tests · 139 PHP fixtures · 4 fuzz targets (counted by `kit readme`)
+37 tests · 139 PHP fixtures · 4 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

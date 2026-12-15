@@ -1,0 +1,89 @@
+tagline = "Go port of embed/embed: SSRF-safe link-preview and metadata extraction from OpenGraph, oEmbed, JSON-LD, and HTML."
+lead = "Extracts titles, descriptions, images, icons, feeds, publication dates, and embed markup from OpenGraph, Twitter Cards, oEmbed (392 bundled endpoints), offline Schema.org JSON-LD, HTML meta tags, and 24 provider adapters. Blocks private/link-local SSRF targets and pins DNS by default. Verified against 139 PHP-generated fixtures."
+install = "go get github.com/bowerbird-si/laravel-go-embed"
+
+[[feature]]
+title = "OpenGraph, Twitter Cards, oEmbed, and JSON-LD"
+text = "Evaluates 19 lazy, memoised metadata detectors across oEmbed (JSON and XML), OpenGraph, Twitter Cards, HTML meta tags, and offline-only Schema.org JSON-LD expansion."
+
+[[feature]]
+title = "24 provider adapters and 392 oEmbed endpoints"
+text = "Includes built-in adapters for YouTube, Vimeo, Twitter/X, Facebook, Instagram, Twitch, Kick, GitHub, Gist, Wikipedia, Archive, Google Drive, Bilibili, NetEase, and more."
+
+[[feature]]
+title = "SSRF-safe transport with DNS IP pinning"
+text = "Blocks loopback, RFC 1918, link-local, CGNAT, ULA, zoned IPv6, and inet_aton spellings, pins resolved IPs against DNS rebinding, and re-validates every redirect and oEmbed hop."
+
+[[feature]]
+title = "Bounded parsing and decompression"
+text = "Enforces total and dial timeouts, skips binary media bodies, caps raw and decompressed gzip/deflate bytes, strips cross-origin credentials on redirects, and bounds HTML/JSON/XML parsing."
+
+[[feature]]
+title = "Framework-free core plus Laravel for Go adapter"
+text = "Import the root embed package with only stdlib, x/net, and x/text, or register laravelembed.New() to fetch via go.laravel.com/httpclient and configure from EMBED_* env vars."
+
+[[feature]]
+title = "Full PHP parity against 139 fixtures"
+text = "Covers all 61 abilities of embed/embed v4.8.1 (61/61 covered, 0 diverged) verified continuously against shared PHP 8.4 conformance fixtures."
+
+[[example]]
+title = "Extract link-preview metadata"
+text = "Extract OpenGraph, HTML meta, and icon metadata with the framework-free core."
+lang = "go"
+code = '''
+e, err := embed.New()
+if err != nil {
+	return err
+}
+info, err := e.Get(ctx, "https://example.com/posts/hello")
+if err != nil {
+	return err
+}
+fmt.Println(info.Title())
+fmt.Println(info.Description())
+fmt.Println(info.Image())
+'''
+
+[[example]]
+title = "Serve link previews in Laravel for Go"
+text = "Register laravelembed.New() and handle SSRF blocks cleanly in a route."
+lang = "go"
+code = '''
+opts := laravel.Options{
+	Packages: []laravel.Package{
+		laravelembed.New(func(cfg *laravelembed.Config) {
+			cfg.TwitchParent = "example.com"
+		}),
+	},
+	Routes: laravel.Routes{
+		Web: func(route *routing.Router, _ *config.Config) {
+			route.Get("/preview", func(r *web.Request) *web.Response {
+				info, err := laravelembed.Get(r, r.URL.Query().Get("url"))
+				if err != nil {
+					if errors.Is(err, embed.ErrBlockedURL) {
+						return web.Text("blocked").WithStatus(http.StatusForbidden)
+					}
+					return web.Fail(err)
+				}
+				return web.Text(info.Title())
+			})
+		},
+	},
+}
+'''
+
+[[example]]
+title = "Allow a trusted intranet host with URLPolicy"
+text = "Exempt one internal domain and restrict ports while keeping all other private networks blocked."
+lang = "go"
+code = '''
+policy := embed.DefaultURLPolicy().
+	WithAllowedHosts("*.corp.example").
+	WithAllowedPorts(80, 443)
+
+e, err := embed.New(embed.WithURLPolicy(policy))
+if err != nil {
+	return err
+}
+info, err := e.Get(ctx, "https://wiki.corp.example/handbook")
+'''
