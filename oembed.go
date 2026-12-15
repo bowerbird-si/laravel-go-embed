@@ -264,10 +264,10 @@ func (o *OEmbed) extractXML(body []byte) map[string]any {
 	if len(body) > limits.MaxXMLBytes {
 		return nil
 	}
-	// Strip leading DOCTYPE declaration to prevent DTD / entity issues.
+	// Strip leading simple DOCTYPE declaration; reject DTD internal subsets/entities.
 	cleaned := reXMLDoctype.ReplaceAll(body, nil)
 	dec := xml.NewDecoder(bytes.NewReader(cleaned))
-	dec.Strict = false
+	dec.Strict = true
 
 	data := make(map[string]any)
 	depth := 0

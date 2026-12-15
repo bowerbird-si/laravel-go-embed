@@ -465,6 +465,12 @@ func (e *Extractor) License() string {
 func (e *Extractor) ProviderName() string {
 	if !e.hasProviderName {
 		e.hasProviderName = true
+		if fn, ok := e.customDetectors["providerName"]; ok && fn != nil {
+			if s, ok := fn(e).(string); ok {
+				e.providerName = s
+				return e.providerName
+			}
+		}
 		if e.hooks.providerName != nil {
 			e.providerName = e.hooks.providerName(e)
 		} else {

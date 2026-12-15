@@ -189,8 +189,8 @@ func TestOEmbedPhotoXMLAndMastodonIframe(t *testing.T) {
 		t.Errorf("photo code = %+v", info.Code())
 	}
 
-	// oEmbed XML with DOCTYPE stripped + CDATA
-	xmlBody := `<!DOCTYPE oembed [<!ENTITY xxe "bad">]><oembed><type>rich</type><title>XML Title</title><html><![CDATA[<iframe src="https://example.test/p"></iframe>]]></html><width>400</width><height>200</height></oembed>`
+	// oEmbed XML with simple DOCTYPE stripped + CDATA
+	xmlBody := `<!DOCTYPE oembed><oembed><type>rich</type><title>XML Title</title><html><![CDATA[<iframe src="https://example.test/p"></iframe>]]></html><width>400</width><height>200</height></oembed>`
 	eXML := offlineEmbed(t, map[string]embed.HTTPResponse{
 		"public.example.test/xml": htmlResp(`<html><head><link rel="alternate" type="application/xml+oembed" href="https://public.example.test/oembed.xml?url=x"></head></html>`),
 		"public.example.test/oembed.xml": {

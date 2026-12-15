@@ -1429,7 +1429,7 @@ func adapterYouku() AdapterConfig {
 				if ex.uri != nil {
 					if m := reYoukuPath.FindStringSubmatch(ex.uri.Path); len(m) == 2 {
 						markup := RenderHTML("iframe", []Attr{
-							{Name: "src", Value: "https://player.youku.com/embed/" + url.PathEscape(m[1])},
+							{Name: "src", Value: "https://player.youku.com/embed/" + rawURLEncode(m[1])},
 							{Name: "frameborder", Value: 0},
 							{Name: "allowfullscreen", Value: "true"},
 							{Name: "scrolling", Value: "no"},
@@ -1443,6 +1443,26 @@ func adapterYouku() AdapterConfig {
 			}
 		},
 	}
+}
+
+// rawURLEncode percent-encodes every byte outside RFC 3986 unreserved characters
+// (A-Z, a-z, 0-9, '-', '_', '.', '~'), matching PHP's rawurlencode().
+func rawURLEncode(s string) string {
+	const hex = "0123456789ABCDEF"
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+			c == '-' || c == '_' || c == '.' || c == '~' {
+			b.WriteByte(c)
+		} else {
+			b.WriteByte('%')
+			b.WriteByte(hex[c>>4])
+			b.WriteByte(hex[c&0x0F])
+		}
+	}
+	return b.String()
 }
 
 // --- 24. YouTube (youtube.com) ---

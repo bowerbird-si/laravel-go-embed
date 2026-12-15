@@ -207,6 +207,261 @@ func (d *Document) Remove(query string, attrs map[string]string) {
 	}
 }
 
+// SelectCSS selects elements matching a CSS selector (supporting tag names,
+// `#id`, `.class`, `[attr]`, `[attr=val]`, compound selectors, descendant (` `)
+// and direct child (`>`) combinators, and comma-separated selector lists).
+//
+// PHP equivalent: Embed\Document::selectCss().
+func (d *Document) SelectCSS(selector string) *QueryResult {
+	if d == nil || d.root == nil {
+		return &QueryResult{extractor: d.extractor}
+	}
+	groups := parseCSSSelectorList(selector)
+	if len(groups) == 0 {
+		return &QueryResult{extractor: d.extractor}
+	}
+
+	maxDepth := d.limits.MaxHTMLDepth
+	if maxDepth <= 0 {
+		maxDepth = DefaultLimits().MaxHTMLDepth
+	}
+	var matched []*html.Node
+	var walk func(n *html.Node, depth int)
+	walk = func(n *html.Node, depth int) {
+		if n == nil || depth > maxDepth {
+			return
+		}
+		if n.Type == html.ElementNode {
+			for _, chain := range groups {
+				if matchesCSSChain(n, chain) {
+					matched = append(matched, n)
+					break
+				}
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c, depth+1)
+		}
+	}
+	walk(d.root, 0)
+	return &QueryResult{
+		extractor: d.extractor,
+		nodes:     matched,
+	}
+}
+
+// RemoveCSS deletes all elements matching a CSS selector from the parsed DOM tree.
+//
+// PHP equivalent: Embed\Document::removeCss().
+func (d *Document) RemoveCSS(selector string) {
+	res := d.SelectCSS(selector)
+	for _, n := range res.nodes {
+		if n.Parent != nil {
+			n.Parent.RemoveChild(n)
+		}
+	}
+}
+
+type cssAttrFilter struct {
+	name   string
+	hasVal bool
+	val    string
+}
+
+type cssSimpleSelector struct {
+	tag     string // "" or "*" matches any tag
+	id      string
+	classes []string
+	attrs   []cssAttrFilter
+}
+
+type cssChainStep struct {
+	sel        cssSimpleSelector
+	directOnly bool // true if combined via '>'
+}
+
+func parseCSSSelectorList(raw string) [][]cssChainStep {
+	parts := strings.Split(raw, ",")
+	var out [][]cssChainStep
+	for _, part := range parts {
+		if chain := parseCSSChain(part); len(chain) > 0 {
+			out = append(out, chain)
+		}
+	}
+	return out
+}
+
+func parseCSSChain(raw string) []cssChainStep {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return nil
+	}
+	// Tokenize respecting [...] brackets.
+	var tokens []string
+	var cur strings.Builder
+	inBracket := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == '[' {
+			inBracket = true
+			cur.WriteByte(c)
+			continue
+		}
+		if c == ']' {
+			inBracket = false
+			cur.WriteByte(c)
+			continue
+		}
+		if !inBracket && (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+			if cur.Len() > 0 {
+				tokens = append(tokens, cur.String())
+				cur.Reset()
+			}
+			continue
+		}
+		if !inBracket && c == '>' {
+			if cur.Len() > 0 {
+				tokens = append(tokens, cur.String())
+				cur.Reset()
+			}
+			tokens = append(tokens, ">")
+			continue
+		}
+		cur.WriteByte(c)
+	}
+	if cur.Len() > 0 {
+		tokens = append(tokens, cur.String())
+	}
+
+	var chain []cssChainStep
+	directNext := false
+	for _, tok := range tokens {
+		if tok == ">" {
+			directNext = true
+			continue
+		}
+		sel := parseCSSSimple(tok)
+		chain = append(chain, cssChainStep{sel: sel, directOnly: directNext})
+		directNext = false
+	}
+	return chain
+}
+
+func parseCSSSimple(tok string) cssSimpleSelector {
+	var sel cssSimpleSelector
+	i := 0
+	for i < len(tok) {
+		switch tok[i] {
+		case '#':
+			i++
+			start := i
+			for i < len(tok) && tok[i] != '.' && tok[i] != '#' && tok[i] != '[' {
+				i++
+			}
+			sel.id = tok[start:i]
+		case '.':
+			i++
+			start := i
+			for i < len(tok) && tok[i] != '.' && tok[i] != '#' && tok[i] != '[' {
+				i++
+			}
+			if cls := tok[start:i]; cls != "" {
+				sel.classes = append(sel.classes, cls)
+			}
+		case '[':
+			i++
+			start := i
+			for i < len(tok) && tok[i] != ']' {
+				i++
+			}
+			inside := strings.TrimSpace(tok[start:i])
+			if i < len(tok) && tok[i] == ']' {
+				i++
+			}
+			if eq := strings.IndexByte(inside, '='); eq >= 0 {
+				name := strings.TrimSpace(inside[:eq])
+				val := strings.Trim(strings.TrimSpace(inside[eq+1:]), `"'`)
+				sel.attrs = append(sel.attrs, cssAttrFilter{name: name, hasVal: true, val: val})
+			} else if inside != "" {
+				sel.attrs = append(sel.attrs, cssAttrFilter{name: inside})
+			}
+		default:
+			start := i
+			for i < len(tok) && tok[i] != '.' && tok[i] != '#' && tok[i] != '[' {
+				i++
+			}
+			sel.tag = strings.ToLower(tok[start:i])
+		}
+	}
+	return sel
+}
+
+func matchesCSSSimple(n *html.Node, sel cssSimpleSelector) bool {
+	if n == nil || n.Type != html.ElementNode {
+		return false
+	}
+	if sel.tag != "" && sel.tag != "*" && !strings.EqualFold(n.Data, sel.tag) {
+		return false
+	}
+	if sel.id != "" {
+		id, ok := getNodeAttr(n, "id")
+		if !ok || id != sel.id {
+			return false
+		}
+	}
+	if len(sel.classes) > 0 {
+		rawClass, ok := getNodeAttr(n, "class")
+		if !ok {
+			return false
+		}
+		nodeClasses := strings.Fields(rawClass)
+		for _, want := range sel.classes {
+			found := false
+			for _, got := range nodeClasses {
+				if got == want {
+					found = true
+					break
+				}
+			}
+			if !found {
+				return false
+			}
+		}
+	}
+	for _, af := range sel.attrs {
+		val, ok := getNodeAttr(n, af.name)
+		if !ok {
+			return false
+		}
+		if af.hasVal && !strings.EqualFold(val, af.val) {
+			return false
+		}
+	}
+	return true
+}
+
+func matchesCSSChain(n *html.Node, chain []cssChainStep) bool {
+	if len(chain) == 0 {
+		return false
+	}
+	last := chain[len(chain)-1]
+	if !matchesCSSSimple(n, last.sel) {
+		return false
+	}
+	if len(chain) == 1 {
+		return true
+	}
+	if last.directOnly {
+		return n.Parent != nil && matchesCSSChain(n.Parent, chain[:len(chain)-1])
+	}
+	for p := n.Parent; p != nil; p = p.Parent {
+		if p.Type == html.ElementNode && matchesCSSChain(p, chain[:len(chain)-1]) {
+			return true
+		}
+	}
+	return false
+}
+
 func (d *Document) findElementsByTag(tag, requiredParent string, attrs map[string]string) []*html.Node {
 	var out []*html.Node
 	maxDepth := d.limits.MaxHTMLDepth
