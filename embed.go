@@ -155,6 +155,9 @@ func New(opts ...Option) (*Embed, error) {
 	if client == nil {
 		client = NewSafeHTTPClient(fetchOpts)
 	}
+	if pec, ok := client.(PolicyEnforcingClient); ok && pec.EnforcesURLPolicy() {
+		customClient = false
+	}
 
 	return &Embed{
 		client:         client,

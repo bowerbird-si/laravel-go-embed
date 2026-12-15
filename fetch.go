@@ -46,6 +46,15 @@ type HTTPClient interface {
 	Do(ctx context.Context, req HTTPRequest) (*HTTPResponse, error)
 }
 
+// PolicyEnforcingClient is an optional interface implemented by [HTTPClient]
+// adapters (such as [*SafeHTTPClient] and framework transports built on
+// [NewSafeTransport]) that enforce [URLPolicy] directly during validation and
+// connection dialing.
+type PolicyEnforcingClient interface {
+	HTTPClient
+	EnforcesURLPolicy() bool
+}
+
 // HTTPClientFunc adapts a plain function into an [HTTPClient].
 type HTTPClientFunc func(ctx context.Context, req HTTPRequest) (*HTTPResponse, error)
 
@@ -297,6 +306,12 @@ func NewSafeHTTPClientWithTransport(opts FetchOptions, transport http.RoundTripp
 // Policy returns the effective [URLPolicy] used by c.
 func (c *SafeHTTPClient) Policy() URLPolicy {
 	return c.opts.Policy
+}
+
+// EnforcesURLPolicy reports that [*SafeHTTPClient] enforces [URLPolicy]
+// directly during URL validation, redirect checks, and IP-pinned dialing.
+func (c *SafeHTTPClient) EnforcesURLPolicy() bool {
+	return true
 }
 
 // Options returns a copy of c's effective [FetchOptions].
