@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"compress/zlib"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"math"
@@ -644,5 +645,17 @@ func TestRequestDeadline(t *testing.T) {
 	checkDiagnostic(t, err)
 	if err.URL != "https://example.com/path" || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal("unexpected diagnostic")
+	}
+}
+
+func TestRequestDiagnosticsNameTheCause(t *testing.T) {
+	server := httptest.NewTLSServer(http.NotFoundHandler())
+	defer server.Close()
+	opts := embed.DefaultFetchOptions()
+	opts.Policy = opts.Policy.AllowPrivateNetworks()
+	_, err := embed.NewSafeHTTPClient(opts).Do(context.Background(), embed.HTTPRequest{URL: server.URL + "/page?q=sample_marker#part"})
+	checkDiagnostic(t, err)
+	if _, ok := errors.AsType[*tls.CertificateVerificationError](err); !ok || !strings.Contains(err.Error(), "certificate") {
+		t.Fatalf("certificate cause lost: %v", err)
 	}
 }

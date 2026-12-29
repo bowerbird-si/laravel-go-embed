@@ -96,7 +96,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-go-embed/blob/main/docs/
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-49 tests · 139 PHP fixtures · 4 fuzz targets (counted by `kit readme`)
+50 tests · 139 PHP fixtures · 4 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

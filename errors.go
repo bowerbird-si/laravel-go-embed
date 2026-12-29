@@ -5,8 +5,11 @@ package embed
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/url"
 )
 
@@ -138,17 +141,32 @@ func DiagnosticURL(raw string) string {
 	return u.String()
 }
 
-// Transport errors can include the original request in arbitrary nested messages.
+// diagnosticCause returns the part of err that is safe to show. Transport errors can include the
+// original request in arbitrary nested messages, so only causes that never hold a URL are kept.
 func diagnosticCause(err error) error {
-	for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
+	for _, cause := range []error{context.Canceled, context.DeadlineExceeded, io.ErrUnexpectedEOF, io.EOF} {
 		if errors.Is(err, cause) {
 			return cause
 		}
+	}
+	if cert, ok := errors.AsType[*tls.CertificateVerificationError](err); ok {
+		return cert
+	}
+	if record, ok := errors.AsType[tls.RecordHeaderError](err); ok {
+		return record
+	}
+	if op, ok := errors.AsType[*net.OpError](err); ok {
+		return op
 	}
 	return nil
 }
 
 // NewFetchError creates a request diagnostic shared by the standalone and Laravel clients.
+// It names the network or TLS cause, and leaves the query and fragment of the URL out.
 func NewFetchError(raw string, err error) *Error {
-	return &Error{Kind: ErrFetchFailed, Op: "fetch", URL: DiagnosticURL(raw), Message: "request failed", Err: diagnosticCause(err)}
+	e := &Error{Kind: ErrFetchFailed, Op: "fetch", URL: DiagnosticURL(raw), Message: "request failed", Err: diagnosticCause(err)}
+	if e.Err != nil {
+		e.Message += ": " + e.Err.Error()
+	}
+	return e
 }
