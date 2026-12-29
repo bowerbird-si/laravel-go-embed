@@ -16,7 +16,7 @@ This package fetches untrusted URLs supplied by end users, parses untrusted HTML
 - **Mitigation:**
   - `URLPolicy` is deny-by-default for non-public networks (`AllowPrivate: false`).
   - Only `http` and `https` schemes are permitted. URLs containing backslashes, control characters, or embedded userinfo (`user:pass@host`) are rejected.
-  - All IPv4/IPv6 special-purpose ranges (loopback, RFC 1918, link-local, CGNAT `100.64.0.0/10`, unspecified, multicast, reserved, documentation, benchmarking, ULA `fc00::/7`, deprecated site-local `fec0::/10`, Teredo, 6to4, NAT64, IPv4-compatible `::/96`, and zoned IPv6) are blocked.
+  - Non-public ranges (loopback, RFC 1918, link-local, CGNAT `100.64.0.0/10`, unspecified, multicast, reserved, documentation, benchmarking, ULA `fc00::/7`, deprecated site-local `fec0::/10`, Teredo and zoned IPv6) are blocked. For 6to4, well-known NAT64, IPv4-compatible, mapped and translated addresses the embedded IPv4 address determines the result.
   - Alternative `inet_aton` numeric spellings (hex, octal, 1–3 component dotted IPv4) are canonicalised and checked without DNS.
   - Internationalised hostnames are converted to ASCII (Punycode) via IDNA before DNS lookup and host allowlist checks.
   - **One-shot resolve + IP pinning:** `NewSafeTransport` resolves DNS once inside `DialContext`, rejects the entire lookup if *any* returned address is non-public (unless the host/IP matches an explicit allowlist or `AllowPrivate` is true), and dials the validated `netip.Addr` directly (`net.JoinHostPort(ip.String(), port)`), preventing TOCTOU DNS rebinding while keeping the original hostname for TLS SNI and certificate verification.

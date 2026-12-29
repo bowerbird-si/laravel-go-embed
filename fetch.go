@@ -211,7 +211,8 @@ func NewSafeTransport(opts FetchOptions) *http.Transport {
 //     once any hop crosses an origin boundary (scheme, host, or port).
 //  4. Preserves an explicit caller-supplied Referer across hops (matching
 //     embed/embed's Vimeo referer behaviour); otherwise sets Referer to the
-//     previous hop URL except on HTTPS to HTTP redirects.
+//     previous URL without its fragment for same-origin hops, the origin for
+//     other hops and nothing for HTTPS to HTTP redirects.
 func NewSafeCheckRedirect(opts FetchOptions, initialURL string, explicitReferer bool, checkDNS bool) func(*http.Request, []*http.Request) error {
 	opts = opts.withDefaults()
 	maxRedirects := opts.MaxRedirects
@@ -225,7 +226,7 @@ func NewSafeCheckRedirect(opts FetchOptions, initialURL string, explicitReferer 
 			return &Error{
 				Kind:    ErrRedirectLimit,
 				Op:      "fetch",
-				URL:     initialURL,
+				URL:     DiagnosticURL(initialURL),
 				Message: fmt.Sprintf("stopped after %d redirects", maxRedirects),
 			}
 		}
@@ -239,7 +240,7 @@ func NewSafeCheckRedirect(opts FetchOptions, initialURL string, explicitReferer 
 						Kind:    ErrBlockedURL,
 						Reason:  BlockReasonRedirect,
 						Op:      "redirect",
-						URL:     initialURL,
+						URL:     DiagnosticURL(initialURL),
 						Message: "The redirect target is not allowed.",
 					}
 				}
@@ -277,7 +278,12 @@ func NewSafeCheckRedirect(opts FetchOptions, initialURL string, explicitReferer 
 				nextReq.Header.Del("Referer")
 				return nil
 			}
-			nextReq.Header.Set("Referer", prev.URL.String())
+			ref := *prev.URL
+			ref.Fragment, ref.RawFragment = "", ""
+			if !sameOrigin(prev.URL, nextReq.URL) {
+				ref = url.URL{Scheme: ref.Scheme, Host: ref.Host, Path: "/"}
+			}
+			nextReq.Header.Set("Referer", ref.String())
 		}
 
 		return nil
@@ -289,8 +295,9 @@ func NewSafeCheckRedirect(opts FetchOptions, initialURL string, explicitReferer 
 // per-hop redirect validation, cross-origin credential scrubbing, timeouts,
 // binary body skipping, and bounded decompression.
 type SafeHTTPClient struct {
-	opts      FetchOptions
-	transport http.RoundTripper
+	customTransport bool
+	opts            FetchOptions
+	transport       http.RoundTripper
 }
 
 // NewSafeHTTPClient creates a [*SafeHTTPClient] with an SSRF-safe transport.
@@ -305,14 +312,15 @@ func NewSafeHTTPClient(opts FetchOptions) *SafeHTTPClient {
 // NewSafeHTTPClientWithTransport creates a [*SafeHTTPClient] using a custom
 // [http.RoundTripper] while retaining URL validation, redirect checks,
 // cross-origin credential scrubbing, timeouts, and bounded body reading.
+// The supplied transport is responsible for pinning connections to validated addresses.
 func NewSafeHTTPClientWithTransport(opts FetchOptions, transport http.RoundTripper) *SafeHTTPClient {
-	opts = opts.withDefaults()
 	if transport == nil {
-		transport = NewSafeTransport(opts)
+		return NewSafeHTTPClient(opts)
 	}
+	opts = opts.withDefaults()
 	return &SafeHTTPClient{
 		opts:      opts,
-		transport: transport,
+		transport: transport, customTransport: true,
 	}
 }
 
@@ -322,7 +330,7 @@ func (c *SafeHTTPClient) Policy() URLPolicy {
 }
 
 // EnforcesURLPolicy reports that [*SafeHTTPClient] enforces [URLPolicy]
-// directly during URL validation, redirect checks, and IP-pinned dialing.
+// before dispatch and on redirects. Only the built-in transport guarantees pinning.
 func (c *SafeHTTPClient) EnforcesURLPolicy() bool {
 	return true
 }
@@ -339,12 +347,16 @@ func (c *SafeHTTPClient) Options() FetchOptions {
 // Do executes req with full SSRF, redirect, timeout, binary-skip, and body-size
 // protections.
 func (c *SafeHTTPClient) Do(ctx context.Context, req HTTPRequest) (*HTTPResponse, error) {
-	if _, err := c.opts.Policy.ValidateURL(req.URL); err != nil {
-		return nil, err
-	}
 
 	reqCtx, cancel := context.WithTimeout(ctx, c.opts.Timeout)
 	defer cancel()
+	if c.customTransport {
+		if _, _, err := c.opts.Policy.Validate(reqCtx, req.URL); err != nil {
+			return nil, err
+		}
+	} else if _, err := c.opts.Policy.ValidateURL(req.URL); err != nil {
+		return nil, err
+	}
 
 	method := req.Method
 	if method == "" {
@@ -353,13 +365,7 @@ func (c *SafeHTTPClient) Do(ctx context.Context, req HTTPRequest) (*HTTPResponse
 
 	hreq, err := http.NewRequestWithContext(reqCtx, method, req.URL, nil)
 	if err != nil {
-		return nil, &Error{
-			Kind:    ErrFetchFailed,
-			Op:      "fetch",
-			URL:     req.URL,
-			Message: err.Error(),
-			Err:     err,
-		}
+		return nil, NewFetchError(req.URL, err)
 	}
 
 	hreq.Header.Set("User-Agent", c.opts.UserAgent)
@@ -396,13 +402,7 @@ func (c *SafeHTTPClient) Do(ctx context.Context, req HTTPRequest) (*HTTPResponse
 		if errors.As(err, &embErr) {
 			return nil, embErr
 		}
-		return nil, &Error{
-			Kind:    ErrFetchFailed,
-			Op:      "fetch",
-			URL:     req.URL,
-			Message: err.Error(),
-			Err:     err,
-		}
+		return nil, NewFetchError(req.URL, err)
 	}
 	defer resp.Body.Close()
 
@@ -424,7 +424,7 @@ func (c *SafeHTTPClient) Do(ctx context.Context, req HTTPRequest) (*HTTPResponse
 		if err != nil {
 			var embErr *Error
 			if errors.As(err, &embErr) && embErr.URL == "" {
-				embErr.URL = finalURL
+				embErr.URL = DiagnosticURL(finalURL)
 			}
 			return nil, err
 		}
@@ -469,7 +469,7 @@ func ReadBoundedHTTPBody(r io.Reader, contentEncoding string, maxBytes int64) ([
 	read := func(src io.Reader, op string) ([]byte, error) {
 		data, err := io.ReadAll(io.LimitReader(src, readLimit))
 		if err != nil {
-			return nil, &Error{Kind: ErrFetchFailed, Op: op, Message: err.Error(), Err: err}
+			return nil, &Error{Kind: ErrFetchFailed, Op: op, Message: "response read failed", Err: diagnosticCause(err)}
 		}
 		if int64(len(data)) > maxBytes {
 			return nil, &Error{Kind: ErrLimitExceeded, Op: op, Message: fmt.Sprintf("response body exceeds maximum %d bytes", maxBytes)}
@@ -484,7 +484,7 @@ func ReadBoundedHTTPBody(r io.Reader, contentEncoding string, maxBytes int64) ([
 	case "gzip", "x-gzip":
 		gr, err := gzip.NewReader(bytes.NewReader(raw))
 		if err != nil {
-			return nil, &Error{Kind: ErrFetchFailed, Op: "decompress", Message: "invalid gzip response: " + err.Error(), Err: err}
+			return nil, &Error{Kind: ErrFetchFailed, Op: "decompress", Message: "invalid gzip response", Err: diagnosticCause(err)}
 		}
 		defer gr.Close()
 		return read(gr, "decompress")

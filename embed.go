@@ -373,7 +373,7 @@ func (e *Embed) Get(ctx context.Context, rawURL string) (*Extractor, error) {
 		if _, verr := e.fetchOpts.Policy.ValidateURL(rawURL); verr != nil {
 			return nil, verr
 		}
-		return nil, &Error{Kind: ErrInvalidURL, Op: "get", URL: RemoveURLCredentials(rawURL), Message: "malformed URL", Err: err}
+		return nil, &Error{Kind: ErrInvalidURL, Op: "get", URL: DiagnosticURL(rawURL), Message: "malformed URL", Err: diagnosticCause(err)}
 	}
 
 	normalized := e.factory.NormalizeURI(parsed)
@@ -433,7 +433,7 @@ func (e *Embed) ExtractFromResponse(ctx context.Context, requestURL string, resp
 	}
 	parsed, err := url.Parse(encodeURLSpaces(requestURL))
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-		return nil, &Error{Kind: ErrInvalidURL, Op: "extract", URL: RemoveURLCredentials(requestURL), Message: "malformed request URL", Err: err}
+		return nil, &Error{Kind: ErrInvalidURL, Op: "extract", URL: DiagnosticURL(requestURL), Message: "malformed request URL", Err: diagnosticCause(err)}
 	}
 	normalized := e.factory.NormalizeURI(parsed)
 	return e.extract(ctx, normalized, resp, false)

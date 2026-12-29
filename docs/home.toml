@@ -24,7 +24,7 @@ text = "Import the root embed package with only stdlib, x/net, and x/text, or re
 
 [[feature]]
 title = "139 shared PHP fixtures"
-text = "Of 61 abilities, 59 are covered and two have documented differences in DOM text and response size handling."
+text = "Of 61 abilities, 56 are covered and five have documented differences in DOM text and HTTP handling."
 
 [[example]]
 title = "Extract link-preview metadata"

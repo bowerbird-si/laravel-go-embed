@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"testing"
 
 	"go.laravel.com/httpclient"
 
@@ -17,14 +18,23 @@ import (
 // [embed.NewSafeCheckRedirect]), timeouts, binary body skipping, and bounded
 // compressed/uncompressed response reading.
 type laravelHTTPClient struct {
-	opts      embed.FetchOptions
-	transport http.RoundTripper
+	opts   embed.FetchOptions
+	client *httpclient.Client
 }
 
 func newLaravelHTTPClient(opts embed.FetchOptions) *laravelHTTPClient {
+	transport := embed.NewSafeTransport(opts)
+	// Only test binaries share the application's fake slot. A dedicated client
+	// keeps the selected transport independent of application defaults.
+	var client *httpclient.Client
+	if testing.Testing() {
+		client = httpclient.Transport(transport)
+	} else {
+		client = httpclient.New(httpclient.Options{}).Transport(transport)
+	}
 	return &laravelHTTPClient{
-		opts:      opts,
-		transport: embed.NewSafeTransport(opts),
+		opts:   opts,
+		client: client,
 	}
 }
 
@@ -71,10 +81,10 @@ func (c *laravelHTTPClient) Do(ctx context.Context, req embed.HTTPRequest) (*emb
 	// checks run on every redirect hop.
 	checkRedirect := embed.NewSafeCheckRedirect(c.opts, req.URL, explicitReferer, false)
 
-	// Note: do NOT call .ConnectTimeout(...) after .Transport(c.transport),
+	// Note: do NOT call .ConnectTimeout(...) after .Transport(transport),
 	// because httpclient.Client.ConnectTimeout resets transport to the default
 	// pool. ConnectTimeout is already enforced by NewSafeTransport's dialer.
-	client := httpclient.Transport(c.transport).
+	client := c.client.
 		Timeout(c.opts.Timeout).
 		TotalTimeout(c.opts.Timeout).
 		CheckRedirect(checkRedirect).
@@ -94,13 +104,7 @@ func (c *laravelHTTPClient) Do(ctx context.Context, req embed.HTTPRequest) (*emb
 		if errors.As(err, &embErr) {
 			return nil, embErr
 		}
-		return nil, &embed.Error{
-			Kind:    embed.ErrFetchFailed,
-			Op:      "fetch",
-			URL:     req.URL,
-			Message: err.Error(),
-			Err:     err,
-		}
+		return nil, embed.NewFetchError(req.URL, err)
 	}
 	defer resp.Body.Close()
 
@@ -116,7 +120,7 @@ func (c *laravelHTTPClient) Do(ctx context.Context, req embed.HTTPRequest) (*emb
 		if err != nil {
 			var embErr *embed.Error
 			if errors.As(err, &embErr) && embErr.URL == "" {
-				embErr.URL = finalURL
+				embErr.URL = embed.DiagnosticURL(finalURL)
 			}
 			return nil, err
 		}

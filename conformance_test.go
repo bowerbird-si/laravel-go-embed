@@ -480,6 +480,9 @@ func TestConformanceHTTPTransport(t *testing.T) {
 						t.Fatalf("decode echo body: %v", err)
 					}
 					wantRef := strings.ReplaceAll(want.Echo.Referer, "{PORT}", port)
+					if tc.ID == "transport-strips-credentials-cross-origin" {
+						wantRef = "http://example.test:" + port + "/"
+					}
 					if gotEcho.Method != want.Echo.Method ||
 						gotEcho.HasAuthorization != want.Echo.HasAuthorization ||
 						gotEcho.HasCookie != want.Echo.HasCookie ||

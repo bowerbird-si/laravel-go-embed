@@ -281,8 +281,8 @@ func ResolveURIString(base *url.URL, raw string) (*url.URL, error) {
 		return nil, &Error{
 			Kind:    ErrInvalidURL,
 			Op:      "resolve-uri",
-			URL:     raw,
-			Message: fmt.Sprintf("URI string must use http or https scheme (%s)", raw),
+			URL:     DiagnosticURL(raw),
+			Message: "URI string must use http or https scheme",
 		}
 	}
 	// Preserve inner spaces as %20 like PSR-7 UriFactory (embed/embed issue #485).
@@ -292,9 +292,9 @@ func ResolveURIString(base *url.URL, raw string) (*url.URL, error) {
 		return nil, &Error{
 			Kind:    ErrInvalidURL,
 			Op:      "resolve-uri",
-			URL:     raw,
+			URL:     DiagnosticURL(raw),
 			Message: "malformed URI",
-			Err:     err,
+			Err:     diagnosticCause(err),
 		}
 	}
 	return ResolveURI(base, parsed), nil

@@ -4,8 +4,10 @@
 package embed
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net/url"
 )
 
 // Sentinel errors returned by [Embed], [URLPolicy], [SafeHTTPClient], and
@@ -98,12 +100,12 @@ func (e *Error) Error() string {
 	}
 	if e.Op != "" {
 		if e.URL != "" {
-			return fmt.Sprintf("embed: %s %s: %s", e.Op, RemoveURLCredentials(e.URL), msg)
+			return fmt.Sprintf("embed: %s %s: %s", e.Op, DiagnosticURL(e.URL), msg)
 		}
 		return fmt.Sprintf("embed: %s: %s", e.Op, msg)
 	}
 	if e.URL != "" {
-		return fmt.Sprintf("embed: %s: %s", RemoveURLCredentials(e.URL), msg)
+		return fmt.Sprintf("embed: %s: %s", DiagnosticURL(e.URL), msg)
 	}
 	return fmt.Sprintf("embed: %s", msg)
 }
@@ -122,4 +124,31 @@ func (e *Error) Is(target error) bool {
 		return false
 	}
 	return e.Kind == target
+}
+
+// DiagnosticURL returns the request origin and path for diagnostics, or an empty string for invalid URLs.
+func DiagnosticURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return ""
+	}
+	u.User = nil
+	u.RawQuery, u.Fragment, u.RawFragment = "", "", ""
+	u.ForceQuery = false
+	return u.String()
+}
+
+// Transport errors can include the original request in arbitrary nested messages.
+func diagnosticCause(err error) error {
+	for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
+		if errors.Is(err, cause) {
+			return cause
+		}
+	}
+	return nil
+}
+
+// NewFetchError creates a request diagnostic shared by the standalone and Laravel clients.
+func NewFetchError(raw string, err error) *Error {
+	return &Error{Kind: ErrFetchFailed, Op: "fetch", URL: DiagnosticURL(raw), Message: "request failed", Err: diagnosticCause(err)}
 }

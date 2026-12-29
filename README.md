@@ -70,13 +70,16 @@ Follows [embed/embed](https://github.com/php-embed/Embed) 4.8.1 (commit `84d02e3
 
 | Parity level | Abilities | Covered | Diverged | Planned | PHP fixtures | Last verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| full | 61 | 59 | 2 | 0 | 139 | 2026-12-29 |
+| full | 61 | 56 | 5 | 0 | 139 | 2026-12-29 |
 
 Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/laravel-go-embed/blob/main/parity.toml), with the tests that cover it or the reason it differs.
 <!-- /kit:parity -->
 
 ## Differences from PHP
 
+- `http.default_headers_and_referer` — PHP sends the previous URL. Automatic Referer headers omit fragments, use only the origin across origins and are omitted on HTTPS to HTTP redirects. Explicit values are preserved.
+- `http.ip_classifier` — The classifier also checks the embedded IPv4 address in the IPv4-translated prefix ::ffff:0:0:0/96.
+- `http.url_policy` — The default request URL limit is 8,192 bytes.
 - **Document queries** (`document.html_parsing`). Go uses x/net/html. SVG CDATA decodes entity references, and a newline after an ignored caption tag inside pre is dropped. Direct text queries can differ from PHP on these inputs.
 - **Response size** (`http.ssrf_redirect_and_pinning`). PHP stops appending chunks after passing its threshold. The default client returns `ErrLimitExceeded` above 5,000,000 bytes so callers never parse a partial preview.
 
@@ -93,7 +96,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-go-embed/blob/main/docs/
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-43 tests · 139 PHP fixtures · 4 fuzz targets (counted by `kit readme`)
+49 tests · 139 PHP fixtures · 4 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

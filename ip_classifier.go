@@ -36,11 +36,9 @@ var blockedIPv6Prefixes = []netip.Prefix{
 	netip.MustParsePrefix("::/128"),         // Unspecified
 	netip.MustParsePrefix("::1/128"),        // Loopback
 	netip.MustParsePrefix("100::/64"),       // Discard-Only (RFC 6666)
-	netip.MustParsePrefix("2001::/23"),      // IETF Protocol Assignments + Teredo (2001::/32)
+	netip.MustParsePrefix("2001::/32"),      // Teredo
 	netip.MustParsePrefix("2001:db8::/32"),  // Documentation (RFC 3849)
-	netip.MustParsePrefix("64:ff9b::/96"),   // NAT64 well-known (RFC 6052)
 	netip.MustParsePrefix("64:ff9b:1::/48"), // NAT64 local-use (RFC 8215)
-	netip.MustParsePrefix("2002::/16"),      // 6to4 (RFC 3056)
 	netip.MustParsePrefix("fc00::/7"),       // Unique Local Address (RFC 4193)
 	netip.MustParsePrefix("fe80::/10"),      // Link-Local Unicast
 	netip.MustParsePrefix("fec0::/10"),      // Deprecated Site-Local
@@ -111,6 +109,10 @@ func embeddedIPv4(ip netip.Addr) (netip.Addr, bool) {
 		return netip.Addr{}, false
 	}
 	b := ip.As16()
+	// IPv4-translated ::ffff:0:0:0/96.
+	if [12]byte(b[:12]) == [12]byte{8: 0xff, 9: 0xff} {
+		return netip.AddrFrom4([4]byte(b[12:])), true
+	}
 	// ::ffff:0:0/96
 	if b[0] == 0 && b[1] == 0 && b[2] == 0 && b[3] == 0 &&
 		b[4] == 0 && b[5] == 0 && b[6] == 0 && b[7] == 0 &&

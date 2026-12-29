@@ -43,8 +43,8 @@ func TestIPClassificationAndCanonicalForms(t *testing.T) {
 		"fe80::1", "fe80::1%eth0", "2606:2800:220:1:248:1893:25c8:1946%eth0",
 		"fec0::1", "ff02::1",
 		"2001:db8::1", "100::1", "2001::1",
-		"64:ff9b::127.0.0.1", "64:ff9b::1.1.1.1", "64:ff9b:1::1",
-		"2002:7f00:0001::1", "2002:0101:0101::1",
+		"64:ff9b::127.0.0.1", "64:ff9b:1::1",
+		"2002:7f00:0001::1",
 		"::ffff:127.0.0.1", "::ffff:7f00:1", "::ffff:169.254.169.254",
 		"::127.0.0.1",
 	}
@@ -63,6 +63,7 @@ func TestIPClassificationAndCanonicalForms(t *testing.T) {
 	}
 
 	public := []string{
+		"64:ff9b::1.1.1.1", "2002:0101:0101::1",
 		"1.1.1.1", "8.8.8.8", "93.184.216.34",
 		"2606:2800:220:1:248:1893:25c8:1946",
 		"2001:4860:4860::8888",
@@ -553,5 +554,95 @@ func TestResolvedAddressOrder(t *testing.T) {
 	ips, err := policy.ResolveHost(context.Background(), "news.example.com")
 	if err != nil || len(ips) != 2 || ips[0] != first || ips[1] != second {
 		t.Fatalf("addresses = %v, error = %v", ips, err)
+	}
+}
+
+type exampleTransport struct{}
+
+func (exampleTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, context.Canceled
+}
+
+func TestTransportPolicy(t *testing.T) {
+	opts := embed.DefaultFetchOptions()
+	opts.Policy = opts.Policy.WithResolver(embed.ResolverFunc(func(context.Context, string, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil
+	}))
+	client := embed.NewSafeHTTPClientWithTransport(opts, exampleTransport{})
+	_, err := client.Do(context.Background(), embed.HTTPRequest{URL: "https://example.com/"})
+	if !errors.Is(err, embed.ErrBlockedURL) {
+		t.Fatal("expected policy decision")
+	}
+}
+
+func TestRequestDiagnostics(t *testing.T) {
+	client := embed.NewSafeHTTPClientWithTransport(embed.DefaultFetchOptions(), exampleTransport{})
+	_, err := client.Do(context.Background(), embed.HTTPRequest{URL: "https://8.8.8.8/?q=sample_marker#part"})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatal("cancellation lost")
+	}
+	for _, raw := range []string{"https://user:sample_marker@example.com/", "https://example.com:bad/?q=sample_marker", "https://127.0.0.1/?q=sample_marker"} {
+		_, e := embed.DefaultURLPolicy().ValidateURL(raw)
+		checkDiagnostic(t, e)
+	}
+	checkDiagnostic(t, err)
+}
+func checkDiagnostic(t *testing.T, err error) {
+	t.Helper()
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	for ; err != nil; err = errors.Unwrap(err) {
+		if strings.Contains(fmt.Sprintf("%+v %#v", err, err), "sample_marker") {
+			t.Error("unexpected request detail")
+		}
+	}
+}
+
+func TestAddressTable(t *testing.T) {
+	data, err := os.ReadFile("testdata/addresses.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		addr, want, _ := strings.Cut(row, " ")
+		if embed.IsPublicIP(netip.MustParseAddr(addr)) != (want == "true") {
+			t.Error(addr)
+		}
+	}
+}
+
+func TestAutomaticReferer(t *testing.T) {
+	prev, _ := http.NewRequest("GET", "https://example.com/path?q=one#part", nil)
+	for dest, want := range map[string]string{"https://example.com/b": "https://example.com/path?q=one", "https://other.example.com/": "https://example.com/", "http://example.com/": ""} {
+		next, _ := http.NewRequest("GET", dest, nil)
+		check := embed.NewSafeCheckRedirect(embed.DefaultFetchOptions(), prev.URL.String(), false, false)
+		if err := check(next, []*http.Request{prev}); err != nil {
+			t.Fatal(err)
+		}
+		if got := next.Header.Get("Referer"); got != want {
+			t.Errorf("%s: got %q", dest, got)
+		}
+	}
+}
+
+func TestRequestLength(t *testing.T) {
+	prefix := "https://example.com/"
+	raw := prefix + strings.Repeat("a", 8192-len(prefix))
+	policy := embed.DefaultURLPolicy()
+	if _, err := policy.ValidateURL(raw); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := policy.ValidateURL(raw + "b"); err == nil {
+		t.Fatal("expected length error")
+	}
+}
+
+func TestRequestDeadline(t *testing.T) {
+	raw := "https://user:sample_marker@example.com/path?q=sample_marker#part"
+	err := embed.NewFetchError(raw, &url.Error{Op: "Get", URL: raw, Err: context.DeadlineExceeded})
+	checkDiagnostic(t, err)
+	if err.URL != "https://example.com/path" || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal("unexpected diagnostic")
 	}
 }

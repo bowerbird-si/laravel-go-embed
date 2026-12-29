@@ -164,7 +164,7 @@ func (p URLPolicy) ValidateURL(rawURL string) (*url.URL, error) {
 			Kind:    ErrBlockedURL,
 			Reason:  BlockReasonHost,
 			Op:      "validate",
-			URL:     RemoveURLCredentials(rawURL),
+			URL:     DiagnosticURL(rawURL),
 			Message: "The URL host is not allowed.",
 		}
 	}
@@ -175,9 +175,9 @@ func (p URLPolicy) ValidateURL(rawURL string) (*url.URL, error) {
 			Kind:    ErrBlockedURL,
 			Reason:  BlockReasonHost,
 			Op:      "validate",
-			URL:     RemoveURLCredentials(rawURL),
+			URL:     DiagnosticURL(rawURL),
 			Message: "malformed URL",
-			Err:     err,
+			Err:     diagnosticCause(err),
 		}
 	}
 
@@ -187,7 +187,7 @@ func (p URLPolicy) ValidateURL(rawURL string) (*url.URL, error) {
 			Kind:    ErrBlockedURL,
 			Reason:  BlockReasonScheme,
 			Op:      "validate",
-			URL:     RemoveURLCredentials(rawURL),
+			URL:     DiagnosticURL(rawURL),
 			Message: "The URL scheme is not allowed.",
 		}
 	}
@@ -197,7 +197,7 @@ func (p URLPolicy) ValidateURL(rawURL string) (*url.URL, error) {
 			Kind:    ErrBlockedURL,
 			Reason:  BlockReasonHost,
 			Op:      "validate",
-			URL:     RemoveURLCredentials(rawURL),
+			URL:     DiagnosticURL(rawURL),
 			Message: "The URL host is not allowed.",
 		}
 	}
@@ -208,7 +208,7 @@ func (p URLPolicy) ValidateURL(rawURL string) (*url.URL, error) {
 			Kind:    ErrBlockedURL,
 			Reason:  BlockReasonHost,
 			Op:      "validate",
-			URL:     rawURL,
+			URL:     DiagnosticURL(rawURL),
 			Message: "The URL host is not allowed.",
 		}
 	}
@@ -219,9 +219,9 @@ func (p URLPolicy) ValidateURL(rawURL string) (*url.URL, error) {
 			Kind:    ErrBlockedURL,
 			Reason:  BlockReasonPort,
 			Op:      "validate",
-			URL:     rawURL,
+			URL:     DiagnosticURL(rawURL),
 			Message: "The URL port is not allowed.",
-			Err:     err,
+			Err:     diagnosticCause(err),
 		}
 	}
 	if p.allowedPorts != nil && !slices.Contains(p.allowedPorts, port) {
@@ -229,7 +229,7 @@ func (p URLPolicy) ValidateURL(rawURL string) (*url.URL, error) {
 			Kind:    ErrBlockedURL,
 			Reason:  BlockReasonPort,
 			Op:      "validate",
-			URL:     rawURL,
+			URL:     DiagnosticURL(rawURL),
 			Message: "The URL port is not allowed.",
 		}
 	}
@@ -240,7 +240,7 @@ func (p URLPolicy) ValidateURL(rawURL string) (*url.URL, error) {
 			Kind:    ErrBlockedURL,
 			Reason:  BlockReasonNonPublicAddress,
 			Op:      "validate",
-			URL:     rawURL,
+			URL:     DiagnosticURL(rawURL),
 			Message: "The URL resolves to a non-public address.",
 		}
 	}
@@ -251,7 +251,7 @@ func (p URLPolicy) ValidateURL(rawURL string) (*url.URL, error) {
 				Kind:    ErrBlockedURL,
 				Reason:  BlockReasonNonPublicAddress,
 				Op:      "validate",
-				URL:     rawURL,
+				URL:     DiagnosticURL(rawURL),
 				Message: "The URL resolves to a non-public address.",
 			}
 		}
@@ -266,9 +266,9 @@ func (p URLPolicy) ValidateURL(rawURL string) (*url.URL, error) {
 			Kind:    ErrBlockedURL,
 			Reason:  BlockReasonHost,
 			Op:      "validate",
-			URL:     rawURL,
+			URL:     DiagnosticURL(rawURL),
 			Message: "The URL host is not allowed.",
-			Err:     err,
+			Err:     diagnosticCause(err),
 		}
 	}
 
@@ -280,7 +280,7 @@ func (p URLPolicy) ValidateURL(rawURL string) (*url.URL, error) {
 				Kind:    ErrBlockedURL,
 				Reason:  BlockReasonNonPublicAddress,
 				Op:      "validate",
-				URL:     rawURL,
+				URL:     DiagnosticURL(rawURL),
 				Message: "The URL resolves to a non-public address.",
 			}
 		}
@@ -304,7 +304,7 @@ func (p URLPolicy) Validate(ctx context.Context, rawURL string) (*url.URL, []net
 		var e *Error
 		if err != nil && e == nil {
 			if embErr, ok := err.(*Error); ok && embErr.URL == "" {
-				embErr.URL = rawURL
+				embErr.URL = DiagnosticURL(rawURL)
 			}
 		}
 		return nil, nil, err
@@ -354,7 +354,7 @@ func (p URLPolicy) ResolveHost(ctx context.Context, rawHost string) ([]netip.Add
 			Reason:  BlockReasonHost,
 			Op:      "resolve",
 			Message: "The URL host is not allowed.",
-			Err:     err,
+			Err:     diagnosticCause(err),
 		}
 	}
 
@@ -377,7 +377,7 @@ func (p URLPolicy) ResolveHost(ctx context.Context, rawHost string) ([]netip.Add
 			Kind:    ErrFetchFailed,
 			Op:      "dns",
 			Message: fmt.Sprintf("Could not resolve host: %s", ascii),
-			Err:     err,
+			Err:     diagnosticCause(err),
 		}
 	}
 	if len(ips) == 0 {
