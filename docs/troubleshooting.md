@@ -17,7 +17,7 @@ Common failure modes when fetching or extracting link previews, what causes each
 ## `embed.ErrLimitExceeded` on large or compressed responses
 
 - **Symptom:** `Get` returns `embed.ErrLimitExceeded` ("response body exceeds maximum ... bytes" or "decompressed response body exceeds maximum ... bytes").
-- **Cause:** Either the raw HTTP response or the decompressed `gzip`/`deflate` payload exceeded `Limits.MaxResponseBytes` (default 5 MiB).
+- **Cause:** Either the raw HTTP response or the decompressed `gzip`/`deflate` payload exceeded `Limits.MaxResponseBytes` (default 5,000,000 bytes).
 - **Fix:** Increase `embed.WithMaxResponseBytes(...)` (or `EMBED_MAX_RESPONSE_BYTES`) only if you intentionally parse larger pages, keeping an upper cap to protect memory.
 
 ## `info.Response().Body` is empty for an image or video URL

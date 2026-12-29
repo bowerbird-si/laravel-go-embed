@@ -4,6 +4,7 @@
 package embed
 
 import (
+	"bytes"
 	"compress/flate"
 	"compress/gzip"
 	"compress/zlib"
@@ -11,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -78,7 +80,7 @@ type FetchOptions struct {
 	// DisableRedirects rejects all HTTP redirects (0 hops allowed).
 	DisableRedirects bool
 	// MaxResponseBytes caps both raw wire bytes and decompressed response body bytes.
-	// Default: 5 MiB.
+	// Default: 5,000,000 bytes.
 	MaxResponseBytes int64
 	// UserAgent sets the outgoing User-Agent header.
 	UserAgent string
@@ -152,12 +154,19 @@ func NewSafeTransport(opts FetchOptions) *http.Transport {
 		KeepAlive: 30 * time.Second,
 	}
 
-	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr := &http.Transport{
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          100,
+		IdleConnTimeout:       90 * time.Second,
+		ExpectContinueTimeout: time.Second,
+	}
 	tr.Proxy = nil // Never bypass IP validation via ambient HTTP_PROXY/HTTPS_PROXY.
 	tr.TLSHandshakeTimeout = opts.TLSHandshakeTimeout
 	tr.ResponseHeaderTimeout = opts.Timeout
 	tr.DisableCompression = true // Bounded gzip/deflate decoding happens in ReadBoundedHTTPBody.
 	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		ctx, cancel := context.WithTimeout(ctx, opts.ConnectTimeout)
+		defer cancel()
 		host, port, err := net.SplitHostPort(addr)
 		if err != nil {
 			return nil, &Error{
@@ -202,7 +211,7 @@ func NewSafeTransport(opts FetchOptions) *http.Transport {
 //     once any hop crosses an origin boundary (scheme, host, or port).
 //  4. Preserves an explicit caller-supplied Referer across hops (matching
 //     embed/embed's Vimeo referer behaviour); otherwise sets Referer to the
-//     previous hop URL.
+//     previous hop URL except on HTTPS to HTTP redirects.
 func NewSafeCheckRedirect(opts FetchOptions, initialURL string, explicitReferer bool, checkDNS bool) func(*http.Request, []*http.Request) error {
 	opts = opts.withDefaults()
 	maxRedirects := opts.MaxRedirects
@@ -264,6 +273,10 @@ func NewSafeCheckRedirect(opts FetchOptions, initialURL string, explicitReferer 
 				nextReq.Header.Set("Referer", ref)
 			}
 		} else {
+			if prev.URL.Scheme == "https" && nextReq.URL.Scheme == "http" {
+				nextReq.Header.Del("Referer")
+				return nil
+			}
 			nextReq.Header.Set("Referer", prev.URL.String())
 		}
 
@@ -449,98 +462,45 @@ func ReadBoundedHTTPBody(r io.Reader, contentEncoding string, maxBytes int64) ([
 	if maxBytes <= 0 {
 		maxBytes = DefaultLimits().MaxResponseBytes
 	}
-	rawLimited := io.LimitReader(r, maxBytes+1)
-
-	enc := strings.ToLower(strings.TrimSpace(contentEncoding))
-	switch enc {
-	case "", "identity":
-		data, err := io.ReadAll(rawLimited)
+	readLimit := maxBytes
+	if readLimit < math.MaxInt64 {
+		readLimit++
+	}
+	read := func(src io.Reader, op string) ([]byte, error) {
+		data, err := io.ReadAll(io.LimitReader(src, readLimit))
 		if err != nil {
-			return nil, &Error{Kind: ErrFetchFailed, Op: "read-body", Message: err.Error(), Err: err}
+			return nil, &Error{Kind: ErrFetchFailed, Op: op, Message: err.Error(), Err: err}
 		}
 		if int64(len(data)) > maxBytes {
-			return nil, &Error{
-				Kind:    ErrLimitExceeded,
-				Op:      "read-body",
-				Message: fmt.Sprintf("response body exceeds maximum %d bytes", maxBytes),
-			}
+			return nil, &Error{Kind: ErrLimitExceeded, Op: op, Message: fmt.Sprintf("response body exceeds maximum %d bytes", maxBytes)}
 		}
 		return data, nil
-
+	}
+	raw, err := read(r, "read-body")
+	if err != nil {
+		return nil, err
+	}
+	switch strings.ToLower(strings.TrimSpace(contentEncoding)) {
 	case "gzip", "x-gzip":
-		gr, err := gzip.NewReader(rawLimited)
+		gr, err := gzip.NewReader(bytes.NewReader(raw))
 		if err != nil {
 			return nil, &Error{Kind: ErrFetchFailed, Op: "decompress", Message: "invalid gzip response: " + err.Error(), Err: err}
 		}
 		defer gr.Close()
-		out, err := io.ReadAll(io.LimitReader(gr, maxBytes+1))
-		if err != nil {
-			return nil, &Error{Kind: ErrFetchFailed, Op: "decompress", Message: err.Error(), Err: err}
-		}
-		if int64(len(out)) > maxBytes {
-			return nil, &Error{
-				Kind:    ErrLimitExceeded,
-				Op:      "decompress",
-				Message: fmt.Sprintf("decompressed response body exceeds maximum %d bytes", maxBytes),
-			}
-		}
-		return out, nil
-
+		return read(gr, "decompress")
 	case "deflate":
-		rawBytes, err := io.ReadAll(rawLimited)
-		if err != nil {
-			return nil, &Error{Kind: ErrFetchFailed, Op: "read-body", Message: err.Error(), Err: err}
-		}
-		if int64(len(rawBytes)) > maxBytes {
-			return nil, &Error{
-				Kind:    ErrLimitExceeded,
-				Op:      "read-body",
-				Message: fmt.Sprintf("response body exceeds maximum %d bytes", maxBytes),
-			}
-		}
-		// HTTP "deflate" may be zlib-wrapped (RFC 1950) or raw deflate (RFC 1951).
-		if zr, zerr := zlib.NewReader(strings.NewReader(string(rawBytes))); zerr == nil {
+		// Accept both zlib-wrapped and raw deflate streams.
+		if zr, err := zlib.NewReader(bytes.NewReader(raw)); err == nil {
 			defer zr.Close()
-			out, rerr := io.ReadAll(io.LimitReader(zr, maxBytes+1))
-			if rerr == nil {
-				if int64(len(out)) > maxBytes {
-					return nil, &Error{
-						Kind:    ErrLimitExceeded,
-						Op:      "decompress",
-						Message: fmt.Sprintf("decompressed response body exceeds maximum %d bytes", maxBytes),
-					}
-				}
-				return out, nil
+			if out, err := read(zr, "decompress"); err == nil || errors.Is(err, ErrLimitExceeded) {
+				return out, err
 			}
 		}
-		fr := flate.NewReader(strings.NewReader(string(rawBytes)))
+		fr := flate.NewReader(bytes.NewReader(raw))
 		defer fr.Close()
-		out, err := io.ReadAll(io.LimitReader(fr, maxBytes+1))
-		if err != nil {
-			return nil, &Error{Kind: ErrFetchFailed, Op: "decompress", Message: err.Error(), Err: err}
-		}
-		if int64(len(out)) > maxBytes {
-			return nil, &Error{
-				Kind:    ErrLimitExceeded,
-				Op:      "decompress",
-				Message: fmt.Sprintf("decompressed response body exceeds maximum %d bytes", maxBytes),
-			}
-		}
-		return out, nil
-
+		return read(fr, "decompress")
 	default:
-		data, err := io.ReadAll(rawLimited)
-		if err != nil {
-			return nil, &Error{Kind: ErrFetchFailed, Op: "read-body", Message: err.Error(), Err: err}
-		}
-		if int64(len(data)) > maxBytes {
-			return nil, &Error{
-				Kind:    ErrLimitExceeded,
-				Op:      "read-body",
-				Message: fmt.Sprintf("response body exceeds maximum %d bytes", maxBytes),
-			}
-		}
-		return data, nil
+		return raw, nil
 	}
 }
 

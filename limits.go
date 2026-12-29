@@ -15,7 +15,7 @@ const (
 // memory and CPU.
 type Limits struct {
 	// MaxResponseBytes caps both raw wire bytes and decompressed body bytes for
-	// any single HTTP response. Default: 5 MiB (5,242,880 bytes).
+	// any single HTTP response. Default: 5,000,000 bytes.
 	MaxResponseBytes int64
 	// MaxRedirects caps HTTP redirect hops followed per request. Default: 10.
 	MaxRedirects int
@@ -44,7 +44,7 @@ type Limits struct {
 // DefaultLimits returns conservative security defaults for untrusted web pages.
 func DefaultLimits() Limits {
 	return Limits{
-		MaxResponseBytes: 5 << 20,
+		MaxResponseBytes: 5_000_000,
 		MaxRedirects:     10,
 		MaxURLLength:     8192,
 		MaxHTMLBytes:     5 << 20,
@@ -89,7 +89,7 @@ func (l Limits) Validate() error {
 	return nil
 }
 
-// withDefaults returns a copy of l where any zero field is replaced by [DefaultLimits].
+// withDefaults returns a copy of l where any non-positive field is replaced by [DefaultLimits].
 func (l Limits) withDefaults() Limits {
 	d := DefaultLimits()
 	if l.MaxResponseBytes <= 0 {

@@ -1,4 +1,4 @@
-tagline = "Go port of embed/embed: SSRF-safe link-preview and metadata extraction from OpenGraph, oEmbed, JSON-LD, and HTML."
+tagline = "Link previews from OpenGraph, oEmbed, JSON-LD and HTML for Laravel for Go 0.7."
 lead = "Extracts titles, descriptions, images, icons, feeds, publication dates, and embed markup from OpenGraph, Twitter Cards, oEmbed (392 bundled endpoints), offline Schema.org JSON-LD, HTML meta tags, and 24 provider adapters. Blocks private/link-local SSRF targets and pins DNS by default. Verified against 139 PHP-generated fixtures."
 install = "go get github.com/bowerbird-si/laravel-go-embed"
 
@@ -23,8 +23,8 @@ title = "Framework-free core plus Laravel for Go adapter"
 text = "Import the root embed package with only stdlib, x/net, and x/text, or register laravelembed.New() to fetch via go.laravel.com/httpclient and configure from EMBED_* env vars."
 
 [[feature]]
-title = "Full PHP parity against 139 fixtures"
-text = "Covers all 61 abilities of embed/embed v4.8.1 (61/61 covered, 0 diverged) verified continuously against shared PHP 8.4 conformance fixtures."
+title = "139 shared PHP fixtures"
+text = "Of 61 abilities, 59 are covered and two have documented differences in DOM text and response size handling."
 
 [[example]]
 title = "Extract link-preview metadata"

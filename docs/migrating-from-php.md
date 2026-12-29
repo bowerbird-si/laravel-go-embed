@@ -84,4 +84,5 @@ if code := info.Code(); code != nil {
 - **Explicit context and errors:** `Get` and `GetMulti` accept `context.Context` and return typed errors instead of throwing exceptions. `GetMulti` returns parallel `([]*Extractor, []error)` slices so partial failures do not discard sibling results.
 - **Scoped credentials:** setting `twitter:token` attaches the `Authorization: Bearer ...` header only to the `api.twitter.com` request and never mutates shared crawler default headers.
 - **Strict transport isolation:** `NewSafeTransport` sets `Proxy: nil` so ambient `HTTP_PROXY` / `HTTPS_PROXY` environment variables cannot route requests around IP validation.
-- **Zero diverged parity rows:** all 61 abilities in [`parity.toml`](../parity.toml) pass against the 139 shared PHP-generated fixtures with zero divergences.
+- **Document queries** (`document.html_parsing`). Go uses x/net/html. SVG CDATA decodes entity references, and a newline after an ignored caption tag inside pre is dropped. Direct text queries can differ from PHP on these inputs.
+- **Response size** (`http.ssrf_redirect_and_pinning`). PHP stops appending chunks after passing its threshold. The default client returns `ErrLimitExceeded` above 5,000,000 bytes so callers never parse a partial preview.

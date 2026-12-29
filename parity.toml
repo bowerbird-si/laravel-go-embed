@@ -18,7 +18,7 @@ path = "testdata/conformance"
 
 [parity]
 level = "full"
-verified = 2026-12-15
+verified = 2026-12-29
 
 # ---------------------------------------------------------------------------
 # Core entrypoints, factory and models
@@ -106,9 +106,11 @@ tests = [
 [[ability]]
 id = "document.html_parsing"
 upstream = "Document HTML parsing, charset detection, <br> handling, CSS/DOM selection and node removal"
-status = "covered"
+status = "diverged"
+reason = "Go uses x/net/html. SVG CDATA decodes entity references, and a newline after an ignored caption tag inside pre is dropped."
 core = true
 tests = [
+  "conformance_test.go::TestDocumentTextUsesHTMLTreeRules",
   "conformance_test.go::TestConformanceExtractionCore/document-css-query-and-remove",
   "conformance_test.go::TestConformanceExtractionCore/extract-iso-8859-1-charset-from-meta",
   "testdata/conformance/extraction-core.json#document-css-query-and-remove",
@@ -409,9 +411,11 @@ tests = [
 [[ability]]
 id = "http.ssrf_redirect_and_pinning"
 upstream = "Http\\CurlDispatcher (IP pinning against DNS rebinding, per-hop redirect validation, max_redirs, cross-origin credential stripping, timeout/size/binary caps)"
-status = "covered"
+status = "diverged"
+reason = "The client returns a size error instead of extracting a partial preview from an oversized response."
 core = true
 tests = [
+  "security_test.go::TestResponseSizeBoundaries",
   "conformance_test.go::TestConformanceHTTPTransport/transport-strips-credentials-cross-origin",
   "conformance_test.go::TestConformanceHTTPTransport/transport-enforces-max-redirs",
   "conformance_test.go::TestConformanceHTTPTransport/transport-blocks-private-loopback-by-default",

@@ -45,8 +45,8 @@ This package fetches untrusted URLs supplied by end users, parses untrusted HTML
 - **Mitigation:**
   - Strict timeouts: connect timeout (default 10s), TLS handshake timeout (default 5s), and total request deadline across redirects (default 10s), respecting caller `context.Context`.
   - Binary responses (`Content-Type` not matching `text`, `html`, `json`, or `xml`) abort body downloads immediately without reading the body (matching `embed/embed`'s binary guard while still allowing content-type-based `image/` / `video/` / `audio/` embed detection).
-  - Hard byte caps on both raw wire bytes and decompressed body bytes (`MaxResponseBytes`, default 5 MiB), enforced via `io.LimitReader` with `DisableCompression: true` on the transport and bounded gzip/deflate decoding.
-  - Bounded HTML parsing (`MaxDocumentBytes`, `MaxHTMLNodes`), bounded JSON/JSON-LD decoding (`MaxJSONBytes`, `MaxJSONDepth`, `MaxJSONLDNodes`), and bounded oEmbed XML parsing (`MaxXMLBytes`).
+  - Hard byte caps on both raw wire bytes and decompressed body bytes (`MaxResponseBytes`, default 5,000,000 bytes), enforced via `io.LimitReader` with `DisableCompression: true` on the transport and bounded gzip/deflate decoding.
+  - Bounded HTML parsing (`MaxHTMLBytes`, `MaxHTMLNodes`), bounded JSON/JSON-LD decoding (`MaxJSONBytes`, `MaxJSONDepth`, `MaxJSONLDNodes`), and bounded oEmbed XML parsing (`MaxXMLBytes`).
 
 ### 5. JSON-LD remote context SSRF and local file read
 

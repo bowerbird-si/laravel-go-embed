@@ -5,7 +5,7 @@ Install `laravel-go-embed`, extract link-preview metadata with the standalone Go
 ## Prerequisites
 
 - Go 1.27 or newer
-- For framework integration: Laravel for Go (`go.laravel.com` v0.3.0)
+- For framework integration: Laravel for Go (`go.laravel.com` v0.7.0)
 
 ## Install
 

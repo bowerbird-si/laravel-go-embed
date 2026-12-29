@@ -1,5 +1,5 @@
 // Package laravelembed integrates [github.com/bowerbird-si/laravel-go-embed]
-// with Laravel for Go (go.laravel.com v0.3.0).
+// with Laravel for Go (go.laravel.com v0.7.0).
 //
 // Register [New] in [laravel.Options.Packages] to load EMBED_* environment
 // configuration, bind an SSRF-safe [go.laravel.com/httpclient] transport that

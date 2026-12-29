@@ -16,7 +16,7 @@ For vulnerability reporting and supported versions, see [SECURITY.md](../SECURIT
 - **Cross-origin credential scrubbing:** once any redirect crosses an origin boundary (scheme, host, or port), `Authorization`, `Proxy-Authorization`, and `Cookie` headers are permanently stripped on that hop and all subsequent hops. Provider tokens (`twitter:token`) are attached only to their targeted API request and redacted from `laravelembed.Config.String()` and `slog.LogValue()`.
 - **Offline-only JSON-LD expansion:** `JSONLDDocumentLoader` never touches the network or filesystem. Only bundled `schema.org` context URLs and inline JSON objects are expanded; all other remote URLs and file paths are refused.
 - **Strict oEmbed XML parsing:** oEmbed XML strips simple leading `<!DOCTYPE>` declarations and uses Go's strict `encoding/xml` decoder so custom DTD entities cannot expand.
-- **Resource bounds:** timeouts (`Timeout`, `ConnectTimeout`, `TLSHandshakeTimeout`), binary body skipping, capped raw + decompressed `gzip`/`deflate` reading (`MaxResponseBytes`, default 5 MiB), and HTML/JSON/XML node and depth caps (`Limits`) prevent memory and CPU exhaustion.
+- **Resource bounds:** timeouts (`Timeout`, `ConnectTimeout`, `TLSHandshakeTimeout`), binary body skipping, capped raw + decompressed `gzip`/`deflate` reading (`MaxResponseBytes`, default 5,000,000 bytes), and HTML/JSON/XML node and depth caps (`Limits`) prevent memory and CPU exhaustion.
 
 ## What your application must still do
 

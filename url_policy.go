@@ -389,6 +389,7 @@ func (p URLPolicy) ResolveHost(ctx context.Context, rawHost string) ([]netip.Add
 	}
 
 	out := make([]netip.Addr, 0, len(ips))
+	seen := make(map[netip.Addr]struct{}, len(ips))
 	for _, ip := range ips {
 		if !ip.IsValid() {
 			return nil, &Error{
@@ -406,7 +407,8 @@ func (p URLPolicy) ResolveHost(ctx context.Context, rawHost string) ([]netip.Add
 			}
 		}
 		unmapped := ip.Unmap()
-		if !slices.Contains(out, unmapped) {
+		if _, exists := seen[unmapped]; !exists {
+			seen[unmapped] = struct{}{}
 			out = append(out, unmapped)
 		}
 	}

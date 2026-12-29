@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -483,5 +484,74 @@ func TestTwitterTokenNotLeakedToOtherRequests(t *testing.T) {
 	}
 	if seenOEmbedAuth != "" {
 		t.Errorf("oEmbed request leaked Authorization: %q", seenOEmbedAuth)
+	}
+}
+
+func TestResponseSizeBoundaries(t *testing.T) {
+	if n := embed.DefaultLimits().MaxResponseBytes; n != 5_000_000 {
+		t.Fatalf("default size = %d", n)
+	}
+	for _, limit := range []int64{4, math.MaxInt64} {
+		got, err := embed.ReadBoundedHTTPBody(strings.NewReader("page"), "", limit)
+		if err != nil || string(got) != "page" {
+			t.Errorf("limit %d: %q, %v", limit, got, err)
+		}
+	}
+	var buf bytes.Buffer
+	w := gzip.NewWriter(&buf)
+	if _, err := w.Write([]byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := embed.ReadBoundedHTTPBody(&buf, "gzip", int64(buf.Len()-1)); !errors.Is(err, embed.ErrLimitExceeded) {
+		t.Fatalf("encoded size error = %v", err)
+	}
+}
+
+func TestRedirectReferer(t *testing.T) {
+	prev, _ := http.NewRequest(http.MethodGet, "https://example.com/start", nil)
+	next, _ := http.NewRequest(http.MethodGet, "http://example.com/end", nil)
+	next.Header.Set("Referer", prev.URL.String())
+	check := embed.NewSafeCheckRedirect(embed.DefaultFetchOptions(), prev.URL.String(), false, false)
+	if err := check(next, []*http.Request{prev}); err != nil {
+		t.Fatal(err)
+	}
+	if got := next.Header.Get("Referer"); got != "" {
+		t.Fatalf("Referer = %q", got)
+	}
+}
+
+func TestPartialLimits(t *testing.T) {
+	for _, v := range []int{0, -1} {
+		limits := embed.Limits{MaxResponseBytes: 1234, MaxRedirects: v, MaxURLLength: v, MaxHTMLBytes: v, MaxHTMLNodes: v, MaxHTMLDepth: v, MaxJSONBytes: v, MaxJSONDepth: v, MaxJSONLDBlocks: v, MaxJSONLDNodes: v, MaxXMLBytes: v, MaxXMLElements: v}
+		em, err := embed.New(embed.WithLimits(limits))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := embed.DefaultLimits()
+		want.MaxResponseBytes = 1234
+		if got := em.Limits(); got != want {
+			t.Errorf("got %+v, want %+v", got, want)
+		}
+		em, err = embed.New(embed.WithLimits(embed.Limits{MaxResponseBytes: int64(v)}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := em.Limits(); got != embed.DefaultLimits() {
+			t.Errorf("unexpected limits %+v", got)
+		}
+	}
+}
+
+func TestResolvedAddressOrder(t *testing.T) {
+	first, second := netip.MustParseAddr("8.8.8.8"), netip.MustParseAddr("1.1.1.1")
+	policy := embed.DefaultURLPolicy().WithResolver(embed.ResolverFunc(func(context.Context, string, string) ([]netip.Addr, error) {
+		return []netip.Addr{first, second, first}, nil
+	}))
+	ips, err := policy.ResolveHost(context.Background(), "news.example.com")
+	if err != nil || len(ips) != 2 || ips[0] != first || ips[1] != second {
+		t.Fatalf("addresses = %v, error = %v", ips, err)
 	}
 }

@@ -912,3 +912,45 @@ func parseOrderedJSONAttrs(t *testing.T, raw json.RawMessage) []embed.Attr {
 	_ = sort.StringsAreSorted // keep sort available if needed
 	return attrs
 }
+
+func TestDocumentTextUsesHTMLTreeRules(t *testing.T) {
+	em, err := embed.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ tag, html, want string }{
+		{"td", "<table><tr><td>x</th>z</table>", "xz"},
+		{"p", "<p><!-- a &amp; b &#65; --></p>", ""},
+		{"svg", "<svg><![CDATA[ &amp; <b> ]]></svg>", " & <b> "},
+		{"noscript", "<noscript> x</noscript>y", " x"},
+		{"pre", "<pre><caption>\n</caption></pre>", ""},
+		{"caption", "<table><caption>c<th>x</th></table>", "cx"},
+	} {
+		info, err := em.ExtractFromResponse(context.Background(), "https://example.com/", &embed.HTTPResponse{StatusCode: 200, Body: []byte(tc.html)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, ok := info.Document().SelectCSS(tc.tag).Get(""); !ok || got != tc.want {
+			t.Errorf("%s text = %q, want %q", tc.tag, got, tc.want)
+		}
+	}
+}
+
+func TestRepeatedMetadata(t *testing.T) {
+	em, err := embed.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []int{1000, 2000, 4000} {
+		start := time.Now()
+		body := strings.Repeat("<meta name=tag content=example>", n)
+		info, err := em.ExtractFromResponse(context.Background(), "https://example.com/", &embed.HTTPResponse{StatusCode: 200, Body: []byte(body)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := len(info.Metas().Get("tag")); got != n {
+			t.Errorf("got %d entries, want %d", got, n)
+		}
+		t.Logf("%d entries in %v", n, time.Since(start))
+	}
+}

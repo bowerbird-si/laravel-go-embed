@@ -71,8 +71,8 @@ func New(opts ...Option) (*Embed, error) {
 		}
 	}
 
-	if err := b.limits.Validate(); err != nil {
-		return nil, err
+	if b.limits.MaxRedirects > MaxAllowedRedirects {
+		return nil, b.limits.Validate()
 	}
 	limits := b.limits.withDefaults()
 
@@ -186,7 +186,7 @@ func WithURLPolicy(policy URLPolicy) Option {
 	}
 }
 
-// WithLimits sets custom parsing and HTTP safety [Limits].
+// WithLimits sets parsing and HTTP [Limits]. Non-positive fields keep their defaults.
 func WithLimits(limits Limits) Option {
 	return func(b *configBuilder) {
 		b.limits = limits
